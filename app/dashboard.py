@@ -258,8 +258,17 @@ def watch_today(symbol: str, request: Request, store: Store = Depends(authorize)
 @router.get('/api/history')
 def history(request: Request, before: date | None = None, store: Store = Depends(authorize)):
     rows = store.briefing_history(_dashboard_user_id(request), before, 31)
-    return {'items': [{'day': r[0], 'created_at': r[1]} for r in rows[:30]],
-            'next': rows[29][0] if len(rows) > 30 else None}
+    from app.briefing_views import daily_view
+    items = []
+    for row in rows[:30]:
+        view = daily_view(store, row[0], _dashboard_user_id(request))
+        opinions = [{'name': e.get('text', '').split('\\n', 1)[0],
+                     'section': e.get('section', ''), 'action': e['action']}
+                    for e in (view or {}).get('entries', [])
+                    if e.get('action') in ('매수', '매도')]
+        items.append({'day': row[0], 'created_at': row[1], 'entries': opinions,
+                      'snapshot_available': view is not None})
+    return {'items': items, 'next': rows[29][0] if len(rows) > 30 else None}
 
 
 @router.get('/api/history/{day}')
