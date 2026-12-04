@@ -256,8 +256,18 @@ def watch_today(symbol: str, request: Request, store: Store = Depends(authorize)
 
 
 @router.get('/api/history')
-def history(request: Request, before: date | None = None, store: Store = Depends(authorize)):
-    rows = store.briefing_history(_dashboard_user_id(request), before, 31)
+def history(request: Request, before: date | None = None, days: int | None = None, store: Store = Depends(authorize)):
+    if days is not None:
+        from datetime import datetime, timedelta
+        from zoneinfo import ZoneInfo
+        if not 1 <= days <= 30:
+            raise HTTPException(400, '조회 기간은 1~30일입니다.')
+        today = datetime.now(ZoneInfo('Asia/Seoul')).date()
+        rows = store.briefing_history(_dashboard_user_id(request), today + timedelta(days=1), days)
+        start = (today - timedelta(days=days - 1)).isoformat()
+        rows = [row for row in rows if start <= str(row[0]) <= today.isoformat()]
+    else:
+        rows = store.briefing_history(_dashboard_user_id(request), before, 31)
     from app.briefing_views import daily_view
     items = []
     for row in rows[:30]:
@@ -278,7 +288,7 @@ def history(request: Request, before: date | None = None, store: Store = Depends
                              'section': entry.get('section', ''), 'action': action, 'score': score})
         items.append({'day': row[0], 'created_at': row[1], 'entries': opinions,
                       'snapshot_available': view is not None})
-    return {'items': items, 'next': rows[29][0] if len(rows) > 30 else None}
+    return {'items': items, 'next': rows[29][0] if days is None and len(rows) > 30 else None}
 
 
 @router.get('/api/history/{day}')
