@@ -69,3 +69,12 @@
 .history-opinion { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid #ecf0e9; font-size: 13px; }
 .history-opinion span { overflow-wrap: anywhere; }
 .history-opinion strong { color: #245e49; white-space: nowrap; }
+
+.history-chart svg { display:block; width:100%; height:auto; overflow:visible; }
+.history-chart .muted { margin:4px 0 0; min-height:1.7em; }
+.history-zero { stroke:#768d7c; stroke-width:1.5; stroke-dasharray:5 4; }
+.history-grid { stroke:#e2eae0; stroke-width:1; }
+.history-axis { fill:#6a7d70; font-size:12px; font-family:inherit; }
+.history-line { fill:none; stroke:#277052; stroke-width:2.5; stroke-linejoin:round; }
+.history-point { fill:#277052; stroke:white; stroke-width:2; cursor:pointer; }
+.history-point:focus { outline:none; stroke:#e4a448; stroke-width:4; }
