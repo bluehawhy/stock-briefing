@@ -23,3 +23,33 @@
 .brand-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 12px}
 .brand-row .brand{min-width:0;white-space:nowrap}
 .brand-row #logout{flex-shrink:0;white-space:nowrap;margin-left:auto;min-height:44px;padding:8px 4px}
+
+
+/* Phone layout: keep navigation reachable and preserve room for long stock names. */
+@media (max-width: 700px) {
+  body { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+  aside { padding: 16px 16px 14px; }
+  nav { position: fixed; z-index: 10; left: 0; right: 0; bottom: 0;
+    margin: 0; padding: 6px 12px calc(6px + env(safe-area-inset-bottom));
+    background: #fff; border-top: 1px solid #dce5de; box-shadow: 0 -4px 16px #263d2710; }
+  nav button { min-width: 0; min-height: 48px; padding: 8px 4px; }
+  main { padding: 24px 16px; }
+  header { flex-wrap: wrap; gap: 14px; }
+  header > div { min-width: 0; }
+  header .primary { margin: 0; min-height: 44px; }
+  .primary, .text-button { min-height: 44px; }
+  input { font-size: 16px; min-height: 44px; }
+  .stock-label { flex-wrap: wrap; gap: 2px 8px; }
+  .stock-card .stock-head h2 { white-space: normal; overflow-wrap: anywhere; }
+  .stock-card .pill { white-space: normal; text-align: center; }
+  .stock-opinion summary { min-height: 44px; display: flex !important; align-items: center; }
+  .stock-reason { top: calc(100% - 2px); }
+  .history-list { max-height: 200px; }
+}
+@media (max-width: 360px) {
+  .metrics { grid-template-columns: minmax(0, 1fr); }
+  .market { grid-column: auto; }
+  .stock-card .stock-head { grid-template-columns: minmax(0, 1fr) auto; }
+  .stock-card .remove { grid-column: 2; grid-row: 1; }
+  .stock-opinion { grid-column: 1 / -1; }
+}
