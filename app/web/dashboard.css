@@ -53,3 +53,13 @@
   .stock-card .remove { grid-column: 2; grid-row: 1; }
   .stock-opinion { grid-column: 1 / -1; }
 }
+
+.watch-metric { cursor: pointer; }
+.watch-metric:focus-visible, .stock-open:focus-visible { outline: 3px solid #58a78e; outline-offset: 3px; }
+.chart-wrap { width: 100%; height: 150px; margin-top: 12px; }
+#market-chart { width: 100%; height: 150px; display: block; }
+.stock-open { border: 0; padding: 8px 0; background: transparent; color: inherit; font-size: 15px; font-weight: 700; text-align: left; overflow-wrap: anywhere; }
+#stock-dialog { width: min(620px, calc(100% - 32px)); max-height: 80vh; border: 1px solid #dce5de; border-radius: 16px; padding: 22px; color: #182e2b; }
+#stock-dialog::backdrop { background: #182e2b99; }
+.dialog-head { display: flex; gap: 12px; justify-content: space-between; align-items: start; }
+.dialog-head button { border: 0; background: transparent; color: #245e49; min-height: 44px; min-width: 44px; }
