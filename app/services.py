@@ -117,13 +117,13 @@ class BotService:
 
             prefix = "지금 로그 보기" if command.startswith("지금 ") else "로그 보기"
             return view_logs(self.store, command[len(prefix):])
-        if command == "대시보드 계정 등록":
+        if command in {"대시보드 계정 등록", "대시보드 계정 변경"}:
             from app.dashboard_accounts import dashboard_registration_link
             try:
                 link = dashboard_registration_link(self.settings, self.store, m.user_id)
             except ValueError as exc:
                 raise DataError(str(exc)) from None
-            return "5분 동안 유효한 1회용 대시보드 계정 등록 링크입니다. 비밀번호는 텔레그램에 보내지 말고 HTTPS 화면에서 입력하세요.\\n" + link
+            return "5분 동안 유효한 1회용 대시보드 계정 등록·변경 링크입니다. 비밀번호는 HTTPS 화면에서 입력하세요.\n" + link
         if command == "오늘 브리핑":
             from app.briefings import BriefingEngine
 
@@ -320,7 +320,13 @@ class BotService:
                 f"{parts[3]} 추적 {parts[2]}",
             )
         if command == "설정 보기":
+            self.store.init()
+            with self.store.connect() as db:
+                account = db.execute("SELECT username FROM dashboard_accounts WHERE user_id=?", (str(m.user_id),)).fetchone()
+            dashboard = (f"대시보드 ID: {account[0]}\n비밀번호: 설정됨 (확인 불가, 변경 가능)"
+                         if account else "대시보드 계정: 미등록")
             return (
+                dashboard + "\n" +
                 json.dumps(
                     self.store.get_for_user("settings", "strategy", m.user_id, {}),
                     ensure_ascii=False,
