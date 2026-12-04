@@ -56,13 +56,33 @@ class PublicMarketProvider:
                     continue
                 prices = [number(Decimal(value) * 100) if index else number(value) for value in fields[1:5]]
                 bar = Bar(day, *prices, number(fields[5]))
-                bar.validate()
                 if day in bars and bars[day] != bar:
                     raise ValueError
                 bars[day] = bar
             if not bars:
                 raise DataError("공개 일봉 데이터가 없습니다.")
-            return sorted(bars.values(), key=lambda bar: bar.day)
+            normalized = []
+            for bar in sorted(bars.values(), key=lambda item: item.day):
+                opening, high, low, close = bar.open, bar.high, bar.low, bar.close
+                if not index and bar.volume == 0 and opening == high == low == 0:
+                    if not normalized or close != normalized[-1].close or close <= 0:
+                        raise DataError(f"거래 없는 일봉의 종가 확인 필요: {bar.day}")
+                    opening = high = low = close
+                    feature_event("public_market.daily_bars", "no_trade_normalized", symbol=symbol, day=bar.day)
+                elif not index and min(opening, high, low, close) > 0:
+                    required_high = max(opening, close)
+                    required_low = min(opening, close)
+                    if required_high > high and required_high - high == 1:
+                        high = required_high
+                    if required_low < low and low - required_low == 1:
+                        low = required_low
+                normalized_bar = Bar(bar.day, opening, high, low, close, bar.volume)
+                try:
+                    normalized_bar.validate()
+                except DataError as exc:
+                    raise DataError(f"{exc}: {bar.day}") from None
+                normalized.append(normalized_bar)
+            return normalized
         except httpx.HTTPError:
             raise DataError("공개 일봉 조회 실패: 네트워크·제공처 상태를 확인하세요.") from None
         except (ElementTree.ParseError, KeyError, ValueError, TypeError) as exc:
@@ -127,10 +147,12 @@ def watch_opinion(bars: list[Bar], expected: date, strategy, trading: list[date]
             values[f"return_{label}"] = close / bars[-window - 1].close - 1
     if len(bars) > strategy.volume_window:
         average = mean(b.volume for b in bars[-strategy.volume_window - 1:-1])
-        if average > 0 and bars[-1].volume > 0:
+        if average > 0:
             values["volume_ratio"] = bars[-1].volume / average
             if "ma_trend" in signals:
-                signals["volume"] = signals["ma_trend"] if values["volume_ratio"] >= strategy.volume_ratio else 0
+                signals["volume"] = signals["ma_trend"] if values["volume_ratio"] >= strategy.volume_ratio and bars[-1].volume > 0 else 0
+    if bars[-1].volume == 0:
+        values["missing"].append("기준일 거래량 0 · 거래정지 여부 확인 필요")
     if "volume_ratio" not in values:
         values["missing"].append("거래량 비율(거래정지·이력 확인 필요)")
     start = expected - timedelta(days=364)
@@ -161,7 +183,7 @@ def watch_opinion(bars: list[Bar], expected: date, strategy, trading: list[date]
             values["return_3"] = close / bars[-4].close - 1
     score = sum(signal * strategy.weights[key] for key, signal in signals.items())
     action = "매수" if score >= strategy.buy_score else "매도" if score <= strategy.sell_score else "관망"
-    if "ma_trend" not in signals or "volume" not in signals:
+    if "ma_trend" not in signals or "volume" not in signals or bars[-1].volume == 0:
         action = "의견 보류"
     return values, action, score
 
