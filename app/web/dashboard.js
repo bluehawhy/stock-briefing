@@ -153,9 +153,67 @@ async function loadOverview() {
   $('market-detail').textContent = m ? '20일선 ' + number(m.ma20) + ' / 60일선 ' + number(m.ma60) + ' · K ' + number(m.k) + ' / D ' + number(m.d) : '';
   renderWatch(); schedulePoll();
 }
+function historyDayOffset(day, endDay) {
+  return Math.round((Date.parse(day + 'T00:00:00Z') - Date.parse(endDay + 'T00:00:00Z')) / 86400000) + 29;
+}
+function historyGraph(group, endDay) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const chart = document.createElementNS(ns, 'svg');
+  chart.setAttribute('viewBox', '0 0 600 200');
+  chart.setAttribute('role', 'img');
+  chart.setAttribute('aria-label', group.name + ' 최근 30일 매매 점수 추이');
+  const ordered = [...group.rows].sort((a, b) => a.day.localeCompare(b.day));
+  const valid = ordered.filter(row => typeof row.score === 'number' && Number.isFinite(row.score));
+  const max = Math.max(7, ...valid.map(row => Math.abs(row.score)));
+  const x = index => 42 + index * 540 / 29;
+  const y = score => 90 - score / max * 70;
+  function svg(tag, attrs, parent = chart) {
+    const node = document.createElementNS(ns, tag);
+    Object.entries(attrs).forEach(([key, value]) => node.setAttribute(key, value));
+    parent.appendChild(node); return node;
+  }
+  for (const score of [max, 0, -max]) {
+    const yy = y(score);
+    svg('line', {x1: 42, y1: yy, x2: 582, y2: yy, class: score === 0 ? 'history-zero' : 'history-grid'});
+    const label = svg('text', {x: 35, y: yy + 4, 'text-anchor': 'end', class: 'history-axis'});
+    label.textContent = score > 0 ? '+' + score : String(score);
+  }
+  const start = new Date(Date.parse(endDay + 'T00:00:00Z') - 29 * 86400000).toISOString().slice(0, 10);
+  for (const [day, xx, anchor] of [[start, 42, 'start'], [endDay, 582, 'end']]) {
+    const label = svg('text', {x: xx, y: 190, 'text-anchor': anchor, class: 'history-axis'});
+    label.textContent = day.slice(5);
+  }
+  const byDay = new Map(ordered.map(row => [row.day, row]));
+  let points = [];
+  function flush() {
+    if (points.length > 1) svg('polyline', {points: points.join(' '), class: 'history-line'});
+    points = [];
+  }
+  for (let index = 0; index < 30; index++) {
+    const day = new Date(Date.parse(start + 'T00:00:00Z') + index * 86400000).toISOString().slice(0, 10);
+    const row = byDay.get(day);
+    if (!row || typeof row.score !== 'number' || !Number.isFinite(row.score)) { flush(); continue; }
+    points.push(x(index) + ',' + y(row.score));
+  }
+  flush();
+  for (const row of valid) {
+    const index = historyDayOffset(row.day, endDay);
+    if (index < 0 || index > 29) continue;
+    const detail = row.day + ' · ' + row.action + ' · ' + (row.score > 0 ? '+' : '') + row.score + '점';
+    const point = svg('circle', {cx: x(index), cy: y(row.score), r: 5, tabindex: 0, class: 'history-point', 'aria-label': detail});
+    const title = svg('title', {}, point); title.textContent = detail;
+    const show = () => { info.textContent = detail; };
+    point.addEventListener('click', show); point.addEventListener('focus', show);
+  }
+  const wrapper = element('div', null, 'history-chart');
+  const info = element('p', valid.length ? '점을 누르면 해당 날짜와 의견을 볼 수 있습니다.' : '점수 기록이 없습니다.', 'muted');
+  wrapper.append(chart, info);
+  return wrapper;
+}
 function renderHistory() {
   const root = $('history-list'); root.replaceChildren();
   const groups = new Map();
+  const endDay = new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date());
   for (const day of historyItems) for (const entry of day.entries) {
     const key = entry.section + ':' + entry.symbol;
     if (!groups.has(key)) groups.set(key, {name: entry.name, section: entry.section, rows: []});
@@ -164,29 +222,20 @@ function renderHistory() {
   for (const group of groups.values()) {
     const card = element('article', null, 'card history-day');
     card.append(element('h2', group.name + ' · ' + group.section));
-    for (const item of group.rows) {
-      const row = element('div', null, 'history-opinion');
-      row.append(element('span', item.day), element('span', item.action),
-                 element('strong', item.score == null ? '점수 —' : '점수 ' + item.score));
-      card.append(row);
-    }
+    card.append(historyGraph(group, endDay));
     root.append(card);
   }
-  if (!groups.size) root.append(element('p', '표시할 종목별 의견이 없습니다.', 'muted'));
+  if (!groups.size) root.append(element('p', '최근 30일에 표시할 종목별 의견이 없습니다.', 'muted'));
   if (historyItems.some(item => !item.snapshot_available))
     root.append(element('p', '일부 날짜는 종목별 기록이 없습니다.', 'muted'));
 }
-async function loadHistory(append = false) {
-  $('older').disabled = true;
-  try {
-    const result = await api('/history' + (append && historyCursor ? '?before=' + historyCursor : ''));
-    historyItems = append ? historyItems.concat(result.items) : result.items;
-    renderHistory();
-    historyCursor = result.next; $('older').hidden = !historyCursor; historyLoaded = true;
-  } finally { $('older').disabled = false; }
+async function loadHistory() {
+  const result = await api('/history?days=30');
+  historyItems = result.items;
+  renderHistory(); historyLoaded = true;
 }
 document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => showView(button.dataset.view)));
-$('older').addEventListener('click', () => loadHistory(true).catch(error => notice(error.message)));
+
 $('refresh').addEventListener('click', async () => {
   $('refresh').disabled = true;
   try { const result = await api('/refresh', {method: 'POST'}); pollCount = 0; historyLoaded = false; notice(result.message + ' 완료까지 이 화면에서 기다릴 수 있습니다.'); await loadOverview(); }
