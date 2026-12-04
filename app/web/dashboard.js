@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const number = value => value == null ? '—' : new Intl.NumberFormat('ko-KR', {maximumFractionDigits: 2}).format(value);
 let overview = null, historyCursor = null, historyLoaded = false, selectedDay = null, pollTimer = null;
-let historyRequest = 0, pollCount = 0;
+let historyRequest = 0, pollCount = 0, historyItems = [];
 function notice(message) { $('notice').textContent = message; }
 async function api(path, options = {}) {
   const response = await fetch('/stock-briefing/api' + path, {
@@ -153,24 +153,35 @@ async function loadOverview() {
   $('market-detail').textContent = m ? '20일선 ' + number(m.ma20) + ' / 60일선 ' + number(m.ma60) + ' · K ' + number(m.k) + ' / D ' + number(m.d) : '';
   renderWatch(); schedulePoll();
 }
+function renderHistory() {
+  const root = $('history-list'); root.replaceChildren();
+  const groups = new Map();
+  for (const day of historyItems) for (const entry of day.entries) {
+    const key = entry.section + ':' + entry.symbol;
+    if (!groups.has(key)) groups.set(key, {name: entry.name, section: entry.section, rows: []});
+    groups.get(key).rows.push({day: day.day, ...entry});
+  }
+  for (const group of groups.values()) {
+    const card = element('article', null, 'card history-day');
+    card.append(element('h2', group.name + ' · ' + group.section));
+    for (const item of group.rows) {
+      const row = element('div', null, 'history-opinion');
+      row.append(element('span', item.day), element('span', item.action),
+                 element('strong', item.score == null ? '점수 —' : '점수 ' + item.score));
+      card.append(row);
+    }
+    root.append(card);
+  }
+  if (!groups.size) root.append(element('p', '표시할 종목별 의견이 없습니다.', 'muted'));
+  if (historyItems.some(item => !item.snapshot_available))
+    root.append(element('p', '일부 날짜는 종목별 기록이 없습니다.', 'muted'));
+}
 async function loadHistory(append = false) {
   $('older').disabled = true;
   try {
     const result = await api('/history' + (append && historyCursor ? '?before=' + historyCursor : ''));
-    if (!append) $('history-list').replaceChildren();
-    for (const item of result.items) {
-      const card = element('article', null, 'card history-day');
-      card.append(element('h2', item.day));
-      if (!item.snapshot_available) card.append(element('p', '종목별 기록을 사용할 수 없습니다.', 'muted'));
-      else if (!item.entries.length) card.append(element('p', '매수·매도 의견이 없습니다.', 'muted'));
-      else for (const entry of item.entries) {
-        const row = element('div', null, 'history-opinion');
-        row.append(element('span', entry.name + ' · ' + entry.section), element('strong', entry.action));
-        card.append(row);
-      }
-      $('history-list').append(card);
-    }
-    if (!append && !result.items.length) $('history-list').append(element('p', '저장된 기록이 없습니다.', 'muted'));
+    historyItems = append ? historyItems.concat(result.items) : result.items;
+    renderHistory();
     historyCursor = result.next; $('older').hidden = !historyCursor; historyLoaded = true;
   } finally { $('older').disabled = false; }
 }
