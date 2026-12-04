@@ -63,3 +63,9 @@
 #stock-dialog::backdrop { background: #182e2b99; }
 .dialog-head { display: flex; gap: 12px; justify-content: space-between; align-items: start; }
 .dialog-head button { border: 0; background: transparent; color: #245e49; min-height: 44px; min-width: 44px; }
+
+.history-summary { display: grid; gap: 12px; }
+.history-day h2 { font-size: 16px; margin-bottom: 12px; }
+.history-opinion { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid #ecf0e9; font-size: 13px; }
+.history-opinion span { overflow-wrap: anywhere; }
+.history-opinion strong { color: #245e49; white-space: nowrap; }
