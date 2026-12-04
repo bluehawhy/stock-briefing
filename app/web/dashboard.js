@@ -42,6 +42,7 @@ function renderWatch() {
   }
   for (const record of overview.watchlist) {
     const card = element('article', null, 'card stock-card');
+    card.addEventListener('click', event => { if (!event.target.closest('button, details')) showStockBriefing(record); });
     const head = element('div', null, 'stock-head'), label = element('div', null, 'stock-label');
     const name = element('button', record.name, 'stock-open'); name.type = 'button'; name.title = record.name + ' 오늘 브리핑 보기';
     name.addEventListener('click', () => showStockBriefing(record));
