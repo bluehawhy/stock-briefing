@@ -262,10 +262,20 @@ def history(request: Request, before: date | None = None, store: Store = Depends
     items = []
     for row in rows[:30]:
         view = daily_view(store, row[0], _dashboard_user_id(request))
-        opinions = [{'name': e.get('text', '').split('\\n', 1)[0],
-                     'section': e.get('section', ''), 'action': e['action']}
-                    for e in (view or {}).get('entries', [])
-                    if e.get('action') in ('매수', '매도')]
+        opinions = []
+        for entry in (view or {}).get('entries', []):
+            action = entry.get('action')
+            if action not in ('매수', '매도', '관망', '의견 보류'):
+                continue
+            text = entry.get('text', '')
+            score = entry.get('score')
+            if score is None and entry.get('section') == '보유종목':
+                import re
+                match = re.search(r' / 점수 ([+-]?\\d+) / ', text)
+                score = int(match.group(1)) if match else None
+            opinions.append({'symbol': entry.get('symbol', ''),
+                             'name': text.splitlines()[0] if text else entry.get('symbol', ''),
+                             'section': entry.get('section', ''), 'action': action, 'score': score})
         items.append({'day': row[0], 'created_at': row[1], 'entries': opinions,
                       'snapshot_available': view is not None})
     return {'items': items, 'next': rows[29][0] if len(rows) > 30 else None}
