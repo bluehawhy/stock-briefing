@@ -152,25 +152,22 @@ async function loadOverview() {
   $('market-detail').textContent = m ? '20일선 ' + number(m.ma20) + ' / 60일선 ' + number(m.ma60) + ' · K ' + number(m.k) + ' / D ' + number(m.d) : '';
   renderWatch(); schedulePoll();
 }
-async function chooseHistory(day, button) {
-  const request = ++historyRequest; selectedDay = day;
-  $('history-title').textContent = day + ' 브리핑'; $('history-body').textContent = '불러오는 중…';
-  document.querySelectorAll('.history-item').forEach(node => node.removeAttribute('aria-current'));
-  button.setAttribute('aria-current', 'true');
-  try { const result = await api('/history/' + day); if (request === historyRequest) $('history-body').textContent = !result.snapshot_available ? '이 날짜의 종목별 기록을 사용할 수 없습니다.' : result.entries.map(item => `${item.name} · ${item.section} · ${item.action}`).join('\n') || '매수·매도 의견이 없습니다.'; }
-  catch (error) { if (request === historyRequest) { $('history-body').textContent = '브리핑을 불러오지 못했습니다.'; notice(error.message); } }
-}
 async function loadHistory(append = false) {
   $('older').disabled = true;
   try {
     const result = await api('/history' + (append && historyCursor ? '?before=' + historyCursor : ''));
     if (!append) $('history-list').replaceChildren();
     for (const item of result.items) {
-      const button = element('button', item.day, 'history-item'); button.type = 'button';
-      button.append(element('small', '종목별 의견 보기 →'));
-      if (item.day === selectedDay) button.setAttribute('aria-current', 'true');
-      button.addEventListener('click', () => chooseHistory(item.day, button));
-      $('history-list').append(button);
+      const card = element('article', null, 'card history-day');
+      card.append(element('h2', item.day));
+      if (!item.snapshot_available) card.append(element('p', '종목별 기록을 사용할 수 없습니다.', 'muted'));
+      else if (!item.entries.length) card.append(element('p', '매수·매도 의견이 없습니다.', 'muted'));
+      else for (const entry of item.entries) {
+        const row = element('div', null, 'history-opinion');
+        row.append(element('span', entry.name + ' · ' + entry.section), element('strong', entry.action));
+        card.append(row);
+      }
+      $('history-list').append(card);
     }
     if (!append && !result.items.length) $('history-list').append(element('p', '저장된 기록이 없습니다.', 'muted'));
     historyCursor = result.next; $('older').hidden = !historyCursor; historyLoaded = true;
