@@ -52,6 +52,11 @@ class BotService:
             if message.chat_id != message.user_id:
                 return None
             self.store.register_telegram(message.user_id, message.chat_id)
+        if message.channel == "telegram":
+            pending_key = CommandNavigator.key(message)
+            pending = self.store.get("dashboard_account_input", pending_key)
+            if pending:
+                return self._dashboard_account_input(message, pending_key, pending)
         key = (
             f"{message.channel}:{message.user_id}:{message.message_id}"
             if message.message_id
@@ -85,6 +90,53 @@ class BotService:
             if owner:
                 self.store.release_lease("message:" + key, owner)
 
+    def _dashboard_account_input(self, message, key, pending):
+        import hashlib
+        import re
+        import secrets
+
+        text = message.text
+        if text.strip() == "취소":
+            self.store.delete("dashboard_account_input", key)
+            return "대시보드 계정 입력을 취소했습니다."
+        if pending.get("expires_at", "") <= datetime.now(timezone.utc).isoformat():
+            self.store.delete("dashboard_account_input", key)
+            return "입력 시간이 만료되었습니다. 대시보드 계정 변경을 다시 선택하세요."
+        if pending["step"] == "username":
+            username = text.strip().lower()
+            if not re.fullmatch(r"[a-z0-9._-]{3,32}", username):
+                return "아이디는 영문·숫자·._- 3~32자로 입력하세요."
+            self.store.init()
+            with self.store.connect() as db:
+                taken = db.execute("SELECT 1 FROM dashboard_accounts WHERE username=? AND user_id<>?",
+                                   (username, str(message.user_id))).fetchone()
+            if taken:
+                return "이미 사용 중인 아이디입니다. 다른 아이디를 입력하세요."
+            self.store.put("dashboard_account_input", key, {**pending, "step": "password", "username": username})
+            return "사용할 비밀번호를 입력하세요. (12~1024자 / 취소 가능)"
+        if not 12 <= len(text) <= 1024:
+            return "비밀번호는 12~1024자로 입력하세요."
+        salt = secrets.token_bytes(16)
+        password_hash = hashlib.pbkdf2_hmac("sha256", text.encode(), salt, 600_000).hex()
+        now = datetime.now(timezone.utc).isoformat()
+        username = pending["username"]
+        self.store.init()
+        with self.store.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            taken = db.execute("SELECT 1 FROM dashboard_accounts WHERE username=? AND user_id<>?",
+                               (username, str(message.user_id))).fetchone()
+            if taken:
+                return "이미 사용 중인 아이디입니다. 취소 후 다른 아이디로 다시 시작하세요."
+            existing = db.execute("SELECT 1 FROM dashboard_accounts WHERE user_id=?", (str(message.user_id),)).fetchone()
+            if existing:
+                db.execute("UPDATE dashboard_accounts SET username=?,password_hash=?,password_salt=?,updated_at=? WHERE user_id=?",
+                           (username, password_hash, salt.hex(), now, str(message.user_id)))
+            else:
+                db.execute("INSERT INTO dashboard_accounts(user_id,username,password_hash,password_salt,created_at,updated_at) VALUES (?,?,?,?,?,?)",
+                           (str(message.user_id), username, password_hash, salt.hex(), now, now))
+        self.store.delete("dashboard_account_input", key)
+        return f"대시보드 계정을 저장했습니다. 아이디: {username}"
+
     def _briefing_menu(self, message, view, body):
         from app.briefing_views import options
 
@@ -117,13 +169,15 @@ class BotService:
 
             prefix = "지금 로그 보기" if command.startswith("지금 ") else "로그 보기"
             return view_logs(self.store, command[len(prefix):])
-        if command == "대시보드 계정 등록":
-            from app.dashboard_accounts import dashboard_registration_link
-            try:
-                link = dashboard_registration_link(self.settings, self.store, m.user_id)
-            except ValueError as exc:
-                raise DataError(str(exc)) from None
-            return "5분 동안 유효한 1회용 대시보드 계정 등록 링크입니다. 비밀번호는 텔레그램에 보내지 말고 HTTPS 화면에서 입력하세요.\\n" + link
+        if command in {"대시보드 계정 등록", "대시보드 계정 변경"}:
+            if m.channel != "telegram":
+                return "대시보드 계정 등록·변경은 텔레그램 개인 대화에서 이용하세요."
+            from datetime import timedelta
+            self.store.put("dashboard_account_input", CommandNavigator.key(m), {
+                "step": "username",
+                "expires_at": (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat(),
+            })
+            return "사용할 아이디를 입력하세요. (영문·숫자·._- 3~32자, 5분 내 / 취소 가능)"
         if command == "오늘 브리핑":
             from app.briefings import BriefingEngine
 
@@ -320,7 +374,13 @@ class BotService:
                 f"{parts[3]} 추적 {parts[2]}",
             )
         if command == "설정 보기":
+            self.store.init()
+            with self.store.connect() as db:
+                account = db.execute("SELECT username FROM dashboard_accounts WHERE user_id=?", (str(m.user_id),)).fetchone()
+            dashboard = (f"대시보드 ID: {account[0]}\n비밀번호: 설정됨 (확인 불가, 변경 가능)"
+                         if account else "대시보드 계정: 미등록")
             return (
+                dashboard + "\n" +
                 json.dumps(
                     self.store.get_for_user("settings", "strategy", m.user_id, {}),
                     ensure_ascii=False,

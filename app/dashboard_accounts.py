@@ -61,7 +61,7 @@ def _page(body: str) -> HTMLResponse:
     return HTMLResponse(
         '<!doctype html><html lang="ko"><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        "<title>대시보드 계정 등록</title><body><h1>대시보드 계정 등록</h1>"
+        "<title>대시보드 계정 등록·변경</title><body><h1>대시보드 계정 등록·변경</h1>"
         + body + "</body></html>", headers=HEADERS,
     )
 
@@ -77,7 +77,7 @@ def registration_form(token: str):
         '<label>아이디 <input name="username" minlength="3" maxlength="32" pattern="[A-Za-z0-9._-]+" required></label>'
         '<label>비밀번호 <input type="password" name="password" minlength="12" maxlength="1024" required></label>'
         '<label>비밀번호 확인 <input type="password" name="password_confirm" minlength="12" maxlength="1024" required></label>'
-        '<button type="submit">등록</button></form>'
+        '<button type="submit">저장</button></form>'
     )
 
 
@@ -130,7 +130,7 @@ async def register_account(token: str, request: Request):
             (username, user_id),
         ).fetchone()
         if taken:
-            return _page("<p>이미 사용 중인 아이디입니다. 다른 아이디로 다시 입력하세요.</p>")
+            return _page(f"<p>이미 사용 중인 아이디입니다. 다른 아이디로 다시 입력하세요.</p><a href=\"/stock-briefing/register/{escape(token, quote=True)}\">다시 입력</a>")
         existing = db.execute("SELECT username FROM dashboard_accounts WHERE user_id=?", (user_id,)).fetchone()
         if existing:
             db.execute(
@@ -143,4 +143,4 @@ async def register_account(token: str, request: Request):
                 (user_id, username, password_hash, encoded_salt, now, now),
             )
         db.execute("UPDATE dashboard_registrations SET used=1 WHERE token_hash=?", (_token_hash(token),))
-    return _page("<p>계정을 등록했습니다. 대시보드 로그인 화면에서 로그인하세요.</p><a href='/stock-briefing/login'>로그인</a>")
+    return _page("<p>계정을 저장했습니다. 대시보드 로그인 화면에서 로그인하세요.</p><a href='/stock-briefing/login'>로그인</a>")
