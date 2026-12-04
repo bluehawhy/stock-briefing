@@ -43,7 +43,8 @@ function renderWatch() {
   for (const record of overview.watchlist) {
     const card = element('article', null, 'card stock-card');
     const head = element('div', null, 'stock-head'), label = element('div', null, 'stock-label');
-    const name = element('h2', record.name); name.title = record.name;
+    const name = element('button', record.name, 'stock-open'); name.type = 'button'; name.title = record.name + ' 오늘 브리핑 보기';
+    name.addEventListener('click', () => showStockBriefing(record));
     label.append(name, element('small', record.symbol));
     const action = {'매수': '매수 검토', '매도': '매도 검토'}[record.action] || record.action;
     let opinion = element('span', action, 'pill');
@@ -77,6 +78,54 @@ function renderWatch() {
     head.append(remove); card.append(head, quote); root.append(card);
   }
 }
+async function showStockBriefing(record) {
+  const dialog = $('stock-dialog');
+  $('stock-dialog-title').textContent = record.name + ' · 오늘 브리핑';
+  $('stock-dialog-body').textContent = '불러오는 중…';
+  if (!dialog.open) dialog.showModal();
+  try {
+    const result = await api('/watchlist/' + encodeURIComponent(record.symbol) + '/today');
+    $('stock-dialog-body').textContent = result.text;
+  } catch (error) { $('stock-dialog-body').textContent = error.message; }
+}
+$('stock-dialog-close').addEventListener('click', () => $('stock-dialog').close());
+let marketPoints = [];
+function drawMarketChart() {
+  const canvas = $('market-chart');
+  const width = Math.max(200, Math.round(canvas.clientWidth)), height = 150;
+  const scale = window.devicePixelRatio || 1;
+  canvas.width = width * scale; canvas.height = height * scale;
+  const ctx = canvas.getContext('2d'); ctx.scale(scale, scale);
+  ctx.clearRect(0, 0, width, height);
+  if (marketPoints.length < 2) return;
+  const values = marketPoints.map(point => point.close);
+  const min = Math.min(...values), max = Math.max(...values), range = max - min || 1;
+  const left = 12, right = width - 12, top = 12, bottom = height - 25;
+  ctx.strokeStyle = '#245e49'; ctx.lineWidth = 2; ctx.beginPath();
+  values.forEach((value, i) => {
+    const x = left + (right - left) * i / (values.length - 1);
+    const y = bottom - (value - min) / range * (bottom - top);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  ctx.fillStyle = '#536e5c'; ctx.font = '11px sans-serif';
+  ctx.fillText(marketPoints[0].day, left, height - 5);
+  const end = marketPoints[marketPoints.length - 1].day;
+  ctx.fillText(end, right - ctx.measureText(end).width, height - 5);
+}
+async function loadMarketChart() {
+  try {
+    const result = await api('/market-history');
+    marketPoints = result.items;
+    $('chart-status').textContent = marketPoints.length ? '최근 ' + marketPoints.length + '거래일 종가 · ' + result.source : '지수 데이터가 없습니다.';
+    drawMarketChart();
+  } catch (error) { $('chart-status').textContent = '지수 그래프를 불러오지 못했습니다.'; }
+}
+window.addEventListener('resize', drawMarketChart);
+loadMarketChart();
+document.querySelectorAll('.watch-metric').forEach(card => card.addEventListener('keydown', event => {
+  if ((event.key === 'Enter' || event.key === ' ') && event.target === card) { event.preventDefault(); showView('watch'); }
+}));
 function schedulePoll() {
   clearTimeout(pollTimer);
   const busy = overview?.job && ['queued', 'running'].includes(overview.job.status);
@@ -108,7 +157,7 @@ async function chooseHistory(day, button) {
   $('history-title').textContent = day + ' 브리핑'; $('history-body').textContent = '불러오는 중…';
   document.querySelectorAll('.history-item').forEach(node => node.removeAttribute('aria-current'));
   button.setAttribute('aria-current', 'true');
-  try { const result = await api('/history/' + day); if (request === historyRequest) $('history-body').textContent = result.body; }
+  try { const result = await api('/history/' + day); if (request === historyRequest) $('history-body').textContent = !result.snapshot_available ? '이 날짜의 종목별 기록을 사용할 수 없습니다.' : result.entries.map(item => `${item.name} · ${item.section} · ${item.action}`).join('\n') || '매수·매도 의견이 없습니다.'; }
   catch (error) { if (request === historyRequest) { $('history-body').textContent = '브리핑을 불러오지 못했습니다.'; notice(error.message); } }
 }
 async function loadHistory(append = false) {
@@ -118,7 +167,7 @@ async function loadHistory(append = false) {
     if (!append) $('history-list').replaceChildren();
     for (const item of result.items) {
       const button = element('button', item.day, 'history-item'); button.type = 'button';
-      button.append(element('small', '전체 브리핑 보기 →'));
+      button.append(element('small', '종목별 의견 보기 →'));
       if (item.day === selectedDay) button.setAttribute('aria-current', 'true');
       button.addEventListener('click', () => chooseHistory(item.day, button));
       $('history-list').append(button);
