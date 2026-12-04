@@ -199,9 +199,13 @@ def overview(request: Request, store: Store = Depends(authorize)):
     for symbol, info in sorted(store.items_for_user('watchlist', user_id)):
         record = proposals.get(symbol, {})
         values = record.get('indicators', {})
+        timing = values.get('entry_timing', {})
         watchlist.append({'symbol': symbol, 'name': info.get('name', symbol),
                           'action': record.get('action', '미분석'), 'day': record.get('day'),
-                          'at': record.get('at'), 'reason': record.get('reason'),
+                          'at': record.get('at'),
+                          'reason': record.get('reason') or (
+                              f"{timing['stage']}: {timing['reason']}" if timing else None
+                          ),
                           'close': values.get('close'), 'daily_return': values.get('daily_return')})
     markets = [r['indicators']['market'] for r in proposals.values()
                if r.get('indicators', {}).get('market')]
