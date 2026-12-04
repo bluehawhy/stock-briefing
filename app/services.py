@@ -126,8 +126,7 @@ class BotService:
             taken = db.execute("SELECT 1 FROM dashboard_accounts WHERE username=? AND user_id<>?",
                                (username, str(message.user_id))).fetchone()
             if taken:
-                self.store.put("dashboard_account_input", key, {**pending, "step": "username"})
-                return "이미 사용 중인 아이디입니다. 다른 아이디를 입력하세요."
+                return "이미 사용 중인 아이디입니다. 취소 후 다른 아이디로 다시 시작하세요."
             existing = db.execute("SELECT 1 FROM dashboard_accounts WHERE user_id=?", (str(message.user_id),)).fetchone()
             if existing:
                 db.execute("UPDATE dashboard_accounts SET username=?,password_hash=?,password_salt=?,updated_at=? WHERE user_id=?",
