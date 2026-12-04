@@ -199,7 +199,7 @@ class BriefingEngine:
                             info.get("name", symbol), symbol, expected, values, action, strategy
                         ))
                         highlights.append({"symbol": symbol, "name": info.get("name", symbol),
-                                           "action": action, "indicators": values})
+                                           "action": action, "indicators": values, "score": score})
                     except (DataError, KeyError, ValueError, TypeError) as exc:
                         highlights.append({"symbol": symbol, "name": info.get("name", symbol),
                                            "action": "의견 보류"})
@@ -218,7 +218,7 @@ class BriefingEngine:
         for item, text in zip(highlights, results):
             self.entries.append({"section": "관심종목", "symbol": item["symbol"],
                                  "action": item["action"] if item["action"] in {"매수", "매도", "관망"} else "의견 보류",
-                                 "text": text})
+                                 "score": item.get("score"), "text": text})
         return (
             "[관심종목]\n공개 일봉 기준 · 가격/거래량·코스피 추세 반영 (기관·외국인 수급 제외)\n\n"
             + watch_highlights(highlights) + "\n\n"
@@ -365,7 +365,7 @@ class BriefingEngine:
                     self._put("recommendations", key, result)
                 results[symbol] = self._format(result)
                 self.entries.append({"section": "보유종목", "symbol": symbol,
-                                     "action": action, "text": results[symbol]})
+                                     "action": action, "score": score, "text": results[symbol]})
                 complete += 1
             except (DataError, KeyError, ValueError, TypeError) as exc:
                 reason = (
