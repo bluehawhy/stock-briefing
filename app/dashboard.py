@@ -218,6 +218,43 @@ def overview(request: Request, store: Store = Depends(authorize)):
             'job': {'id': job[0], 'status': job[1]} if job else None}
 
 
+@router.get('/api/market-history')
+def market_history(store: Store = Depends(authorize)):
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+    from app.public_market import PublicMarketProvider
+
+    end = datetime.now(ZoneInfo("Asia/Seoul")).date() - timedelta(days=1)
+    provider = PublicMarketProvider()
+    try:
+        bars = provider.kospi_bars(end)[-60:]
+    except DataError:
+        raise HTTPException(503, '코스피 지수 데이터를 불러오지 못했습니다.') from None
+    finally:
+        provider.close()
+    return {'items': [{'day': bar.day.isoformat(), 'close': bar.close / 100} for bar in bars],
+            'source': '네이버 공개 일봉', 'basis': '전 거래일 종가'}
+
+
+@router.get('/api/watchlist/{symbol}/today')
+def watch_today(symbol: str, request: Request, store: Store = Depends(authorize)):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from app.briefing_views import daily_view
+
+    symbol = symbol_code(symbol)
+    user_id = _dashboard_user_id(request)
+    if not store.get_for_user('watchlist', symbol, user_id):
+        raise HTTPException(404, '관심종목을 찾을 수 없습니다.')
+    today = datetime.now(ZoneInfo("Asia/Seoul")).date()
+    view = daily_view(store, today, user_id)
+    entries = [e for e in (view or {}).get('entries', [])
+               if e.get('section') == '관심종목' and e.get('symbol') == symbol]
+    if not entries:
+        return {'day': today.isoformat(), 'text': '오늘 생성된 종목 브리핑이 없습니다. 브리핑을 갱신해주세요.'}
+    return {'day': today.isoformat(), 'text': entries[0]['text']}
+
+
 @router.get('/api/history')
 def history(request: Request, before: date | None = None, store: Store = Depends(authorize)):
     rows = store.briefing_history(_dashboard_user_id(request), before, 31)
@@ -230,7 +267,16 @@ def historical(day: date, request: Request, store: Store = Depends(authorize)):
     result = store.briefing(day, _dashboard_user_id(request))
     if not result:
         raise HTTPException(404, '해당 날짜의 브리핑이 없습니다.')
-    return {'day': result[0], 'body': result[1]}
+    from app.briefing_views import daily_view
+    view = daily_view(store, day, _dashboard_user_id(request))
+    entries = []
+    for entry in (view or {}).get('entries', []):
+        if entry.get('action') not in ('매수', '매도'):
+            continue
+        first_line = entry.get('text', '').split('\n', 1)[0]
+        entries.append({'symbol': entry.get('symbol', ''), 'name': first_line,
+                        'action': entry['action'], 'section': entry.get('section', '')})
+    return {'day': result[0], 'entries': entries, 'snapshot_available': view is not None}
 
 
 @router.post('/api/refresh', status_code=202)
