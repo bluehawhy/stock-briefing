@@ -96,13 +96,13 @@ def apply_history(values, action, score, strategy, context):
     )
     rebound_watch = (
         drawdown is not None and drawdown <= -0.08
-        and low_20 is not None and close <= low_20 * 1.08
+        and low_20 is not None and low_20 <= close <= low_20 * 1.08
         and values.get("momentum_improving", False)
         and values.get("daily_return", 0) > 0
     )
     trend_confirmed = (
-        values.get("ma_5", 0) > values.get("ma_20", float("inf"))
-        and close > values.get("ma_20", float("inf"))
+        values.get("short_ma", 0) > values.get("long_ma", float("inf"))
+        and close > values.get("long_ma", float("inf"))
     ) or (high_20 is not None and close > high_20)
     if action == "의견 보류":
         result = action
