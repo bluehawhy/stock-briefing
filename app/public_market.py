@@ -147,10 +147,18 @@ def watch_opinion(bars: list[Bar], expected: date, strategy, trading: list[date]
     if len(bars) >= 21:
         values["high_20"] = max(b.high for b in bars[-21:-1])
         values["low_20"] = min(b.low for b in bars[-21:-1])
+        values["drawdown_20"] = close / values["high_20"] - 1
         returns = [b.close / a.close - 1 for a, b in zip(bars[:-1], bars[1:])]
         values["volatility"] = pstdev(returns[-20:])
         if len(returns) >= 40:
             values["volatility_previous"] = pstdev(returns[-40:-20])
+        if len(bars) >= 11:
+            values["return_5_recent"] = close / bars[-6].close - 1
+            values["return_5_previous"] = bars[-6].close / bars[-11].close - 1
+            values["momentum_improving"] = values["return_5_recent"] > values["return_5_previous"]
+            values["higher_low"] = min(b.low for b in bars[-3:]) > min(b.low for b in bars[-6:-3])
+        if len(bars) >= 4:
+            values["return_3"] = close / bars[-4].close - 1
     score = sum(signal * strategy.weights[key] for key, signal in signals.items())
     action = "매수" if score >= strategy.buy_score else "매도" if score <= strategy.sell_score else "관망"
     if "ma_trend" not in signals or "volume" not in signals:
@@ -168,6 +176,9 @@ def format_watch(name: str, symbol: str, day: date, values: dict, action: str, s
     if "daily_return" in values:
         price += f" / 전일 대비 {values['daily_return']:+.1%}"
     lines.append(price)
+    timing = values.get("entry_timing")
+    if timing:
+        lines.append(f"• 매수 타이밍: {timing['stage']} — {timing['reason']}")
     positions = [f"{w}일선 {'위' if close > values[f'ma_{w}'] else '아래' if close < values[f'ma_{w}'] else '동일'}"
                  for w in (5, 20, 60, 120) if f"ma_{w}" in values]
     if positions:

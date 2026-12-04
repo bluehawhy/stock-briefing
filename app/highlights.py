@@ -13,6 +13,14 @@ def watch_highlights(records: list[dict]) -> str:
         f"총 {len(records)}종목 · 매수 검토 {counts['매수']} · 매도 검토 {counts['매도']}"
         f" · 관망 {counts['관망']} · 의견 보류 {withheld}",
     ]
+    timing_counts = Counter(
+        values.get("entry_timing", {}).get("stage")
+        for values in (record.get("indicators", {}) for record in records)
+    )
+    early = timing_counts["초기 진입 검토"]
+    watching = timing_counts["반등 관찰"]
+    if early or watching:
+        lines.append(f"• 초기 진입 검토 {early}종목 · 반등 관찰 {watching}종목")
     observed = [record for record in records if "daily_return" in record.get("indicators", {})]
     for label, candidates, reverse in (
         ("상승", [r for r in observed if r["indicators"]["daily_return"] > 0], True),
